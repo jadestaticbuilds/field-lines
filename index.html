@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<title>Field Lines — Jade Static Builds</title>
+<style>
+  :root{
+    --jade:#2fbf9a; --jade-dim:rgba(47,191,154,.16);
+    --amber:#ffb454; --ink:#e8f1ef; --grey:#9fb3b8; --grey-dim:#5f7378;
+    --panel:rgba(10,16,18,.82); --line:rgba(159,179,184,.18);
+  }
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    background:#05080a; color:var(--ink); overflow:hidden;
+    font-family:"Avenir Next","Segoe UI",system-ui,-apple-system,sans-serif;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+    overscroll-behavior:none;
+  }
+  #cv{position:fixed; inset:0; width:100%; height:100dvh; display:block; touch-action:none}
+  header{
+    position:fixed; top:0; left:0; right:0; z-index:5; pointer-events:none;
+    padding:calc(10px + env(safe-area-inset-top)) 14px 0;
+    display:flex; flex-direction:column; align-items:center; gap:8px;
+  }
+  .brand{
+    font-size:19px; letter-spacing:.42em; font-weight:600; text-indent:.42em;
+    color:var(--ink); text-shadow:0 0 18px rgba(47,191,154,.55);
+  }
+  .brand small{display:block; text-align:center; font-size:9px; letter-spacing:.3em;
+    color:var(--grey); font-weight:400; margin-top:3px; text-indent:.3em}
+  .tabs{pointer-events:auto; display:flex; gap:6px; background:var(--panel);
+    border:1px solid var(--line); border-radius:999px; padding:4px; backdrop-filter:blur(8px)}
+  .tab{
+    border:0; background:transparent; color:var(--grey); cursor:pointer;
+    font:inherit; font-size:12px; letter-spacing:.14em; padding:7px 15px; border-radius:999px;
+  }
+  .tab.on{background:var(--jade-dim); color:var(--jade);
+    box-shadow:inset 0 0 0 1px rgba(47,191,154,.45), 0 0 14px rgba(47,191,154,.25)}
+  #explain{
+    position:fixed; left:0; right:0; z-index:5; pointer-events:none; text-align:center;
+    padding:0 20px; font-size:13.5px; line-height:1.45; color:#cfe0dc;
+    text-shadow:0 1px 8px #000, 0 0 22px rgba(0,0,0,.9);
+  }
+  #bar{
+    position:fixed; left:0; right:0; bottom:0; z-index:6;
+    background:linear-gradient(to top, rgba(5,8,10,.96) 55%, rgba(5,8,10,0));
+    padding:16px 12px 0;
+    padding-bottom:max(34px, calc(10px + env(safe-area-inset-bottom)));
+    display:flex; flex-direction:column; gap:8px; align-items:center;
+  }
+  .row{display:flex; align-items:center; gap:8px; flex-wrap:wrap; justify-content:center; max-width:760px}
+  .chip{
+    border:1px solid var(--line); background:var(--panel); color:var(--ink);
+    font:inherit; font-size:12px; letter-spacing:.06em; padding:8px 13px; border-radius:999px;
+    cursor:pointer; backdrop-filter:blur(8px); min-height:36px;
+  }
+  .chip.on{border-color:rgba(47,191,154,.6); color:var(--jade); background:var(--jade-dim)}
+  .chip.amber.on{border-color:rgba(255,180,84,.6); color:var(--amber); background:rgba(255,180,84,.14)}
+  .ctl{display:flex; align-items:center; gap:7px; background:var(--panel);
+    border:1px solid var(--line); border-radius:999px; padding:5px 12px; min-height:36px}
+  .ctl label{font-size:10px; letter-spacing:.16em; color:var(--grey); white-space:nowrap}
+  .ctl output{font-size:11px; color:var(--ink); min-width:26px; text-align:right; font-variant-numeric:tabular-nums}
+  input[type=range]{-webkit-appearance:none; appearance:none; width:104px; height:4px; border-radius:2px;
+    background:linear-gradient(90deg, var(--jade), rgba(47,191,154,.25)); outline:none; cursor:pointer}
+  input[type=range]::-webkit-slider-thumb{-webkit-appearance:none; appearance:none; width:17px; height:17px; border-radius:50%;
+    background:#0a1214; border:2px solid var(--jade); box-shadow:0 0 10px rgba(47,191,154,.7)}
+  input[type=range]::-moz-range-thumb{width:15px; height:15px; border-radius:50%;
+    background:#0a1214; border:2px solid var(--jade); box-shadow:0 0 10px rgba(47,191,154,.7)}
+  #hint{font-size:10.5px; color:var(--grey-dim); letter-spacing:.05em; text-align:center}
+  #credit{font-size:9.5px; color:var(--grey-dim); letter-spacing:.12em; text-align:center}
+  .hidden{display:none !important}
+  @media (max-width:480px){
+    .brand{font-size:16px}
+    input[type=range]{width:82px}
+    .tab{padding:7px 11px}
+    #explain{font-size:12.5px}
+  }
+</style>
+</head>
+<body>
+<canvas id="cv"></canvas>
+
+<header>
+  <div class="brand">FIELD LINES<small>THE INVISIBLE, MADE VISIBLE</small></div>
+  <nav class="tabs">
+    <button class="tab on" id="tab-electric" type="button">ELECTRIC</button>
+    <button class="tab" id="tab-magnetic" type="button">MAGNETIC</button>
+    <button class="tab" id="tab-gravity" type="button">GRAVITY</button>
+  </nav>
+</header>
+
+<div id="explain"></div>
+
+<div id="bar">
+  <div class="row">
+    <button class="chip" id="btn-play" type="button">&#10074;&#10074; Pause</button>
+
+    <span id="grp-electric" class="row" style="gap:8px">
+      <button class="chip on" id="pol-plus" type="button">+ Positive</button>
+      <button class="chip amber" id="pol-minus" type="button">&minus; Negative</button>
+      <span class="ctl"><label>STRENGTH</label>
+        <input type="range" id="rng-strength" min="0.6" max="4" step="0.1" value="2.2">
+        <output id="out-strength">2.2</output></span>
+    </span>
+
+    <span id="grp-gravity" class="row hidden" style="gap:8px">
+      <button class="chip on" id="chk-trails" type="button">Trails on</button>
+    </span>
+
+    <span class="ctl"><label>PARTICLES</label>
+      <input type="range" id="rng-particles" min="0" max="380" step="10" value="170">
+      <output id="out-particles">170</output></span>
+
+    <button class="chip" id="btn-hum" type="button">Hum off</button>
+    <button class="chip" id="btn-clear" type="button">Clear</button>
+  </div>
+  <div id="hint"></div>
+  <div id="credit">A JADE STATIC BUILDS PROJECT, BUILT WITH MUSE</div>
+</div>
+
+<script>
+(function(){
+'use strict';
+var TAU = Math.PI * 2;
+function $(id){ return document.getElementById(id); }
+function clamp(v,a,b){ return v<a?a:(v>b?b:v); }
+function rand(a,b){ return a + Math.random()*(b-a); }
+
+/* ---------- settings (guarded persistence) ---------- */
+var S = { mode:'electric', playing:true, pcount:170, strength:2.2, trails:true, polarity:1 };
+try {
+  var saved = window.localStorage.getItem('fieldlines-settings');
+  if (saved) {
+    var p = JSON.parse(saved);
+    if (p && typeof p === 'object') {
+      if (p.mode==='electric'||p.mode==='magnetic'||p.mode==='gravity') S.mode = p.mode;
+      if (typeof p.pcount === 'number') S.pcount = clamp(p.pcount, 0, 380);
+      if (typeof p.strength === 'number') S.strength = clamp(p.strength, 0.6, 4);
+      if (typeof p.trails === 'boolean') S.trails = p.trails;
+      if (p.polarity === -1) S.polarity = -1;
+    }
+  }
+} catch (e) { /* storage unavailable — run with defaults */ }
+function saveSettings(){
+  try {
+    window.localStorage.setItem('fieldlines-settings', JSON.stringify({
+      mode:S.mode, pcount:S.pcount, strength:S.strength, trails:S.trails, polarity:S.polarity
+    }));
+  } catch (e) { /* ignore */ }
+}
+
+/* ---------- canvas ---------- */
+var canvas = $('cv'), ctx = canvas.getContext('2d');
+var trailCv = document.createElement('canvas'), tctx = trailCv.getContext('2d');
+var W = 0, H = 0, DPR = 1;
+function resize(){
+  DPR = Math.min(window.devicePixelRatio || 1, 2);
+  W = window.innerWidth; H = window.innerHeight;
+  canvas.width = Math.round(W*DPR); canvas.height = Math.round(H*DPR);
+  trailCv.width = Math.round(W*DPR); trailCv.height = Math.round(H*DPR);
+  ctx.setTransform(DPR,0,0,DPR,0,0);
+  tctx.setTransform(DPR,0,0,DPR,0,0);
+  var bar = $('bar'), ex = $('explain');
+  ex.style.bottom = (bar.offsetHeight + 10) + 'px';
+  magLinesDirty = true; elecLinesDirty = true;
+  if (!magnet.placed) { magnet.x = W/2; magnet.y = H*0.44; magnet.placed = true; }
+}
+window.addEventListener('resize', resize);
+
+/* ---------- world state ---------- */
+var charges = [];   // {x,y,q,r}
+var masses  = [];   // {x,y,r,m}
+var magnet  = { x:0, y:0, angle:-0.45, len:178, wid:56, placed:false };
+var ep = [];        // electric flow particles
+var mp = [];        // magnetic flow particles {line, s, speed}
+var gp = [];        // gravity stream particles
+var orbiters = [];  // gravity orbit tracers
+var magLines = [], magLinesDirty = true;
+var elecLines = [], elecLinesDirty = true;
+var pointer = { x:-999, y:-999, down:false };
+var orbTimer = 0;
+var T1 = {x:0,y:0}, T2 = {x:0,y:0};
+
+/* ---------- field math (pure, testable) ---------- */
+function chargeRadius(q){ return 9 + 5.2*Math.abs(q); }
+function electricFieldAt(x, y, out){
+  out = out || {x:0,y:0};
+  var ex = 0, ey = 0, i, c, dx, dy, d2, d, m;
+  for (i=0;i<charges.length;i++){
+    c = charges[i]; dx = x-c.x; dy = y-c.y;
+    d2 = dx*dx + dy*dy + 150;
+    d = Math.sqrt(d2);
+    m = c.q / (d2 * d);
+    ex += dx*m; ey += dy*m;
+  }
+  out.x = ex; out.y = ey; return out;
+}
+function dipoleFieldAt(x, y, out){
+  out = out || {x:0,y:0};
+  var dx = x-magnet.x, dy = y-magnet.y;
+  var dRaw = Math.sqrt(dx*dx + dy*dy);
+  var d2 = dx*dx + dy*dy + 320;
+  var d = Math.sqrt(d2);
+  var ux = Math.cos(magnet.angle), uy = Math.sin(magnet.angle);
+  var rx = dRaw > 0.001 ? dx/dRaw : ux, ry = dRaw > 0.001 ? dy/dRaw : uy;
+  var mdotr = ux*rx + uy*ry;
+  var inv = 1/(d2*d);
+  out.x = (3*rx*mdotr - ux) * inv;
+  out.y = (3*ry*mdotr - uy) * inv;
+  return out;
+}
+var GRAV_G = 720;
+function gravityAccelAt(x, y, out){
+  out = out || {x:0,y:0};
+  var ax = 0, ay = 0, i, m, dx, dy, d2, d, s;
+  for (i=0;i<masses.length;i++){
+    m = masses[i]; dx = m.x-x; dy = m.y-y;
+    d2 = dx*dx + dy*dy + m.r*m.r*0.85 + 60;
+    d = Math.sqrt(d2);
+    s = GRAV_G * m.m / (d2 * d);
+    ax += dx*s; ay += dy*s;
+  }
+  out.x = ax; out.y = ay; return out;
+}
+function stepGravityParticle(p, dt){
+  var a = gravityAccelAt(p.x, p.y, T1);
+  p.vx += a.x*dt; p.vy += a.y*dt;
+  p.x += p.vx*dt; p.y += p.vy*dt;
+  return p;
+}
+
+/* ---------- electric field lines ---------- */
+function traceElectricLine(sx, sy, dirSign){
+  var pts = [[sx,sy]], x = sx, y = sy, i, f, mag, step = 5.5, c, dx, dy;
+  for (i=0;i<430;i++){
+    f = electricFieldAt(x, y, T1);
+    mag = Math.sqrt(f.x*f.x + f.y*f.y);
+    if (mag < 1e-10) break;
+    x += f.x/mag * step * dirSign;
+    y += f.y/mag * step * dirSign;
+    pts.push([x,y]);
+    if (x<-30||x>W+30||y<-30||y>H+30) break;
+    for (var j=0;j<charges.length;j++){
+      c = charges[j];
+      if ((dirSign>0 && c.q<0) || (dirSign<0 && c.q>0)){
+        dx = x-c.x; dy = y-c.y;
+        if (dx*dx+dy*dy < (c.r*0.85)*(c.r*0.85)){ pts.push([c.x,c.y]); return pts; }
+      }
+    }
+  }
+  return pts;
+}
+function buildElectricLines(){
+  elecLines = [];
+  var pos = charges.filter(function(c){ return c.q>0; });
+  var neg = charges.filter(function(c){ return c.q<0; });
+  var sources = pos.length ? pos : neg;
+  var dirSign = pos.length ? 1 : -1;
+  for (var i=0;i<sources.length;i++){
+    var c = sources[i];
+    var n = Math.round(6 + 4*Math.abs(c.q));
+    for (var k=0;k<n;k++){
+      var a = (k/n)*TAU + 0.35;
+      elecLines.push(traceElectricLine(c.x + Math.cos(a)*(c.r+2), c.y + Math.sin(a)*(c.r+2), dirSign));
+    }
+  }
+  elecLinesDirty = false;
+}
+
+/* ---------- magnetic field lines ---------- */
+function magnetLocal(px, py){
+  var dx = px-magnet.x, dy = py-magnet.y;
+  var ca = Math.cos(-magnet.angle), sa = Math.sin(-magnet.angle);
+  return { x: dx*ca - dy*sa, y: dx*sa + dy*ca };
+}
+function traceDipoleLine(sx, sy){
+  var pts = [[sx,sy]], x = sx, y = sy, i, f, mag, step = 6;
+  for (i=0;i<640;i++){
+    f = dipoleFieldAt(x, y, T1);
+    mag = Math.sqrt(f.x*f.x + f.y*f.y);
+    if (mag < 1e-12) break;
+    x += f.x/mag * step; y += f.y/mag * step;
+    pts.push([x,y]);
+    var loc = magnetLocal(x, y);
+    if (loc.x < -magnet.len/2 + 8 && Math.abs(loc.y) < magnet.wid*0.62) break;
+    if (Math.abs(x-magnet.x) > W && Math.abs(y-magnet.y) > H) break;
+  }
+  return pts;
+}
+function buildMagLines(){
+  magLines = [];
+  var ux = Math.cos(magnet.angle), uy = Math.sin(magnet.angle);
+  var px = -uy, py = ux, hl = magnet.len/2, hw = magnet.wid/2;
+  var offs = [-0.92,-0.62,-0.32,0,0.32,0.62,0.92];
+  var rings = [3, 30, 62, 104];
+  var i, j, t, sx, sy;
+  for (i=0;i<offs.length;i++){
+    t = offs[i];
+    sx = magnet.x + ux*(hl+3) + px*(t*hw);
+    sy = magnet.y + uy*(hl+3) + py*(t*hw);
+    magLines.push(traceDipoleLine(sx, sy));
+  }
+  for (j=1;j<rings.length;j++){
+    var r = rings[j];
+    magLines.push(traceDipoleLine(magnet.x + ux*(hl+r), magnet.y + uy*(hl+r)));
+    magLines.push(traceDipoleLine(magnet.x + ux*(hl+3) + px*(hw+r), magnet.y + uy*(hl+3) + py*(hw+r)));
+    magLines.push(traceDipoleLine(magnet.x + ux*(hl+3) - px*(hw+r), magnet.y + uy*(hl+3) - py*(hw+r)));
+  }
+  magLinesDirty = false;
+}
+
+/* ---------- particles ---------- */
+function spawnElectricParticle(p){
+  p = p || {};
+  if (charges.length){
+    var c = charges[Math.floor(Math.random()*charges.length)];
+    var a = rand(0,TAU);
+    p.x = c.x + Math.cos(a)*(c.r+4); p.y = c.y + Math.sin(a)*(c.r+4);
+  } else { p.x = rand(0,W); p.y = rand(0,H); }
+  p.px = p.x; p.py = p.y;
+  p.speed = rand(55,125);
+  p.life = rand(2,6);
+  return p;
+}
+function syncElectricParticles(){
+  while (ep.length < S.pcount) ep.push(spawnElectricParticle());
+  if (ep.length > S.pcount) ep.length = S.pcount;
+}
+function spawnGravityParticle(p){
+  p = p || {};
+  p.x = -12; p.y = rand(H*0.06, H*0.94);
+  p.px = p.x; p.py = p.y;
+  p.vx = rand(95,165); p.vy = rand(-14,14);
+  p.life = rand(9,16);
+  return p;
+}
+function syncGravityParticles(){
+  while (gp.length < S.pcount) gp.push(spawnGravityParticle());
+  if (gp.length > S.pcount) gp.length = S.pcount;
+}
+function spawnOrbiter(){
+  if (!masses.length) return;
+  var M = 0, cx = 0, cy = 0, i;
+  for (i=0;i<masses.length;i++){ M += masses[i].m; cx += masses[i].x*masses[i].m; cy += masses[i].y*masses[i].m; }
+  cx /= M; cy /= M;
+  var R = rand(120, Math.max(150, Math.min(W,H)*0.44));
+  var a = rand(0,TAU);
+  var x = cx + Math.cos(a)*R, y = cy + Math.sin(a)*R;
+  if (x<10||x>W-10||y<10||y>H-10) return;
+  var v = Math.sqrt(GRAV_G*M/R) * rand(0.86,1.04);
+  var dir = Math.random() < 0.85 ? 1 : -1;
+  orbiters.push({ x:x, y:y, px:x, py:y, vx:-Math.sin(a)*v*dir, vy:Math.cos(a)*v*dir, life:26 });
+}
+function syncMagParticles(){
+  while (mp.length < S.pcount){
+    if (!magLines.length) break;
+    mp.push({ line: Math.floor(Math.random()*magLines.length), s: rand(0,60), speed: rand(26,60) });
+  }
+  if (mp.length > S.pcount) mp.length = S.pcount;
+}
+
+/* ---------- interaction ---------- */
+var drag = null;        // {kind:'charge'|'mass'|'magnet'|'rotate', obj, dx, dy, moved}
+var sizing = null;      // gravity mass being sized {x,y,r}
+var lastTap = { t:0, x:0, y:0, obj:null };
+var pressTimer = null, pressStart = null;
+
+function posOf(e){ return { x:e.clientX, y:e.clientY }; }
+function hitCharge(x,y){
+  for (var i=charges.length-1;i>=0;i--){
+    var c = charges[i], dx=x-c.x, dy=y-c.y;
+    if (dx*dx+dy*dy < (c.r+13)*(c.r+13)) return c;
+  }
+  return null;
+}
+function hitMass(x,y){
+  for (var i=masses.length-1;i>=0;i--){
+    var m = masses[i], dx=x-m.x, dy=y-m.y;
+    if (dx*dx+dy*dy < (m.r+12)*(m.r+12)) return m;
+  }
+  return null;
+}
+function handlePos(){
+  // handle sits perpendicular off the magnet's centre, on the -perp side
+  var px = Math.sin(magnet.angle), py = -Math.cos(magnet.angle);
+  return { x: magnet.x + px*(magnet.wid/2 + 30), y: magnet.y + py*(magnet.wid/2 + 30) };
+}
+function hitMagnet(x,y){
+  var loc = magnetLocal(x,y);
+  return Math.abs(loc.x) < magnet.len/2 + 8 && Math.abs(loc.y) < magnet.wid/2 + 8;
+}
+function removeCharge(c){
+  charges.splice(charges.indexOf(c),1); elecLinesDirty = true;
+}
+function removeMass(m){
+  masses.splice(masses.indexOf(m),1);
+  tctx.clearRect(0,0,W,H);
+}
+function cancelPress(){ if (pressTimer){ clearTimeout(pressTimer); pressTimer = null; } }
+function armLongPress(obj, kind, x, y){
+  cancelPress();
+  pressStart = { x:x, y:y };
+  pressTimer = setTimeout(function(){
+    pressTimer = null;
+    if (!drag || drag.obj !== obj) return;
+    if (kind === 'charge') removeCharge(obj);
+    if (kind === 'mass') removeMass(obj);
+    drag = null;
+  }, 560);
+}
+
+canvas.addEventListener('pointerdown', function(e){
+  e.preventDefault();
+  canvas.setPointerCapture(e.pointerId);
+  var p = posOf(e); pointer.x = p.x; pointer.y = p.y; pointer.down = true;
+  var now = performance.now();
+  var isDouble = (now - lastTap.t < 330) && Math.abs(p.x-lastTap.x) < 34 && Math.abs(p.y-lastTap.y) < 34;
+
+  if (S.mode === 'electric'){
+    var c = hitCharge(p.x, p.y);
+    if (c){
+      if (isDouble && lastTap.obj === c){ removeCharge(c); lastTap.t = 0; return; }
+      drag = { kind:'charge', obj:c, dx:p.x-c.x, dy:p.y-c.y, moved:false };
+      armLongPress(c, 'charge', p.x, p.y);
+      selectedCharge = c;
+      lastTap = { t:now, x:p.x, y:p.y, obj:c };
+      return;
+    }
+    var nc = { x:p.x, y:p.y, q:S.polarity * S.strength, r:0 };
+    nc.r = chargeRadius(nc.q);
+    charges.push(nc); elecLinesDirty = true;
+    selectedCharge = nc;
+    drag = { kind:'charge', obj:nc, dx:0, dy:0, moved:false };
+    lastTap = { t:now, x:p.x, y:p.y, obj:nc };
+  }
+  else if (S.mode === 'gravity'){
+    var m = hitMass(p.x, p.y);
+    if (m){
+      if (isDouble && lastTap.obj === m){ removeMass(m); lastTap.t = 0; return; }
+      drag = { kind:'mass', obj:m, dx:p.x-m.x, dy:p.y-m.y, moved:false };
+      armLongPress(m, 'mass', p.x, p.y);
+      lastTap = { t:now, x:p.x, y:p.y, obj:m };
+      return;
+    }
+    sizing = { x:p.x, y:p.y, r:12 };
+    lastTap = { t:now, x:p.x, y:p.y, obj:null };
+  }
+  else if (S.mode === 'magnetic'){
+    var hp = handlePos(), hdx = p.x-hp.x, hdy = p.y-hp.y;
+    if (hdx*hdx + hdy*hdy < 26*26){
+      drag = { kind:'rotate', moved:false };
+      return;
+    }
+    if (hitMagnet(p.x, p.y)){
+      drag = { kind:'magnet', dx:p.x-magnet.x, dy:p.y-magnet.y, moved:false };
+      return;
+    }
+    lastTap = { t:now, x:p.x, y:p.y, obj:null };
+  }
+});
+canvas.addEventListener('pointermove', function(e){
+  var p = posOf(e); pointer.x = p.x; pointer.y = p.y;
+  if (pressStart && (Math.abs(p.x-pressStart.x) > 9 || Math.abs(p.y-pressStart.y) > 9)) cancelPress();
+  if (sizing){
+    sizing.r = clamp(Math.sqrt((p.x-sizing.x)*(p.x-sizing.x) + (p.y-sizing.y)*(p.y-sizing.y)), 12, 92);
+    return;
+  }
+  if (!drag) return;
+  drag.moved = true;
+  if (drag.kind === 'charge'){
+    drag.obj.x = p.x - drag.dx; drag.obj.y = p.y - drag.dy; elecLinesDirty = true;
+  } else if (drag.kind === 'mass'){
+    drag.obj.x = p.x - drag.dx; drag.obj.y = p.y - drag.dy;
+  } else if (drag.kind === 'magnet'){
+    magnet.x = p.x - drag.dx; magnet.y = p.y - drag.dy; magLinesDirty = true;
+  } else if (drag.kind === 'rotate'){
+    // handle offset direction is (angle - 90deg), so recover angle from pointer direction
+    magnet.angle = Math.atan2(p.y - magnet.y, p.x - magnet.x) + Math.PI/2;
+    magLinesDirty = true;
+  }
+});
+function endPointer(e){
+  pointer.down = false;
+  cancelPress();
+  if (sizing){
+    if (sizing.r >= 14){
+      var r = sizing.r;
+      masses.push({ x:sizing.x, y:sizing.y, r:r, m:r*r*0.55 });
+      if (orbiters.length < 3) spawnOrbiter();
+    }
+    sizing = null;
+  }
+  drag = null;
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+var selectedCharge = null;
+
+/* ---------- sound: soft hum (off by default) ---------- */
+var audio = null;
+function setHum(on){
+  try {
+    if (on){
+      if (!audio){
+        var AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        var ac = new AC();
+        var g = ac.createGain(); g.gain.value = 0.0;
+        var o1 = ac.createOscillator(); o1.type = 'sine'; o1.frequency.value = 54;
+        var o2 = ac.createOscillator(); o2.type = 'sine'; o2.frequency.value = 108.5;
+        var g2 = ac.createGain(); g2.gain.value = 0.35;
+        o1.connect(g); o2.connect(g2); g2.connect(g); g.connect(ac.destination);
+        o1.start(); o2.start();
+        g.gain.linearRampToValueAtTime(0.045, ac.currentTime + 0.8);
+        audio = { ac:ac, gain:g };
+      } else {
+        audio.ac.resume();
+        audio.gain.linearRampToValueAtTime(0.045, audio.ac.currentTime + 0.4);
+      }
+    } else if (audio){
+      audio.gain.linearRampToValueAtTime(0.0, audio.ac.currentTime + 0.25);
+    }
+  } catch (e) { /* audio unavailable */ }
+  $('btn-hum').textContent = on ? 'Hum on' : 'Hum off';
+  $('btn-hum').classList.toggle('on', on);
+}
+
+/* ---------- UI wiring ---------- */
+var EXPLAIN = {
+  electric: 'Field lines leave positive charges and land on negative ones \u2014 they never cross.',
+  magnetic: 'Field lines loop out of the north pole and back into the south \u2014 iron filings line up along them.',
+  gravity:  'Mass bends the path of everything that passes \u2014 go fast enough sideways, and falling becomes orbiting.'
+};
+var HINTS = {
+  electric: 'Tap to place a charge \u00B7 drag to move \u00B7 double-tap or long-press to remove',
+  magnetic: 'Drag the magnet to move it \u00B7 drag the ring handle to rotate \u00B7 your pointer is a compass',
+  gravity:  'Press and drag outward to size a mass \u00B7 drag to move \u00B7 double-tap or long-press to remove'
+};
+function setMode(mode){
+  S.mode = mode;
+  var modes = ['electric','magnetic','gravity'], i;
+  for (i=0;i<modes.length;i++) $('tab-'+modes[i]).classList.toggle('on', modes[i]===mode);
+  $('grp-electric').classList.toggle('hidden', mode!=='electric');
+  $('grp-gravity').classList.toggle('hidden', mode!=='gravity');
+  $('explain').textContent = EXPLAIN[mode];
+  $('hint').textContent = HINTS[mode];
+  if (mode==='magnetic'){ magLinesDirty = true; mp = []; }
+  if (mode==='gravity'){ syncGravityParticles(); if (masses.length && !orbiters.length) spawnOrbiter(); }
+  saveSettings();
+}
+$('tab-electric').addEventListener('click', function(){ setMode('electric'); });
+$('tab-magnetic').addEventListener('click', function(){ setMode('magnetic'); });
+$('tab-gravity').addEventListener('click', function(){ setMode('gravity'); });
+$('btn-play').addEventListener('click', function(){
+  S.playing = !S.playing;
+  this.innerHTML = S.playing ? '&#10074;&#10074; Pause' : '&#9654; Flow';
+  this.classList.toggle('on', !S.playing);
+});
+$('pol-plus').addEventListener('click', function(){
+  S.polarity = 1; $('pol-plus').classList.add('on'); $('pol-minus').classList.remove('on'); saveSettings();
+});
+$('pol-minus').addEventListener('click', function(){
+  S.polarity = -1; $('pol-minus').classList.add('on'); $('pol-plus').classList.remove('on'); saveSettings();
+});
+$('rng-strength').addEventListener('input', function(){
+  S.strength = parseFloat(this.value);
+  $('out-strength').textContent = S.strength.toFixed(1);
+  if (selectedCharge){
+    var sign = selectedCharge.q < 0 ? -1 : 1;
+    selectedCharge.q = sign * S.strength;
+    selectedCharge.r = chargeRadius(selectedCharge.q);
+    elecLinesDirty = true;
+  }
+  saveSettings();
+});
+$('rng-particles').addEventListener('input', function(){
+  S.pcount = parseInt(this.value, 10);
+  $('out-particles').textContent = S.pcount;
+  saveSettings();
+});
+$('chk-trails').addEventListener('click', function(){
+  S.trails = !S.trails;
+  this.textContent = S.trails ? 'Trails on' : 'Trails off';
+  this.classList.toggle('on', S.trails);
+  if (!S.trails) tctx.clearRect(0,0,W,H);
+  saveSettings();
+});
+var humOn = false;
+$('btn-hum').addEventListener('click', function(){ humOn = !humOn; setHum(humOn); });
+$('btn-clear').addEventListener('click', function(){
+  if (S.mode==='electric'){ charges = []; elecLinesDirty = true; }
+  if (S.mode==='gravity'){ masses = []; orbiters = []; tctx.clearRect(0,0,W,H); }
+  if (S.mode==='magnetic'){ magnet.x = W/2; magnet.y = H*0.44; magnet.angle = -0.45; magLinesDirty = true; }
+});
+
+/* ---------- drawing helpers ---------- */
+function strokePath(pts, style, width){
+  if (pts.length < 2) return;
+  ctx.strokeStyle = style; ctx.lineWidth = width;
+  ctx.beginPath();
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (var i=1;i<pts.length;i++) ctx.lineTo(pts[i][0], pts[i][1]);
+  ctx.stroke();
+}
+var dashOffset = 0;
+function drawFlowLines(lines, baseStyle, flowStyle){
+  var i;
+  ctx.globalCompositeOperation = 'lighter';
+  for (i=0;i<lines.length;i++) strokePath(lines[i], baseStyle, 3.4);
+  for (i=0;i<lines.length;i++) strokePath(lines[i], 'rgba(190,255,240,0.30)', 1.1);
+  ctx.save();
+  ctx.setLineDash([3, 17]);
+  ctx.lineDashOffset = -dashOffset;
+  for (i=0;i<lines.length;i++) strokePath(lines[i], flowStyle, 2.2);
+  ctx.restore();
+  ctx.globalCompositeOperation = 'source-over';
+}
+
+/* ---------- electric render ---------- */
+function drawElectric(dt, t){
+  if (elecLinesDirty) buildElectricLines();
+  drawFlowLines(elecLines, 'rgba(47,191,154,0.10)', 'rgba(140,255,220,0.55)');
+  syncElectricParticles();
+  var i, p, f, mag, sp;
+  if (S.playing){
+    for (i=0;i<ep.length;i++){
+      p = ep[i]; p.px = p.x; p.py = p.y;
+      f = electricFieldAt(p.x, p.y, T1);
+      mag = Math.sqrt(f.x*f.x + f.y*f.y);
+      if (mag < 1e-9){ spawnElectricParticle(p); continue; }
+      sp = p.speed * clamp(0.55 + mag*2600, 0.55, 2.1);
+      p.x += f.x/mag * sp * dt; p.y += f.y/mag * sp * dt;
+      p.life -= dt;
+      var absorbed = false;
+      for (var j=0;j<charges.length;j++){
+        var c = charges[j], dx = p.x-c.x, dy = p.y-c.y;
+        if (c.q<0 && dx*dx+dy*dy < (c.r*0.8)*(c.r*0.8)) absorbed = true;
+      }
+      if (absorbed || p.life<=0 || p.x<-20||p.x>W+20||p.y<-20||p.y>H+20) spawnElectricParticle(p);
+    }
+  }
+  ctx.globalCompositeOperation = 'lighter';
+  for (i=0;i<ep.length;i++){
+    p = ep[i];
+    ctx.strokeStyle = 'rgba(120,255,214,0.5)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+    ctx.fillStyle = 'rgba(210,255,242,0.9)';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 1.7, 0, TAU); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  for (i=0;i<charges.length;i++){
+    var ch = charges[i];
+    var col = ch.q > 0 ? '47,191,154' : '255,180,84';
+    var g = ctx.createRadialGradient(ch.x, ch.y, 0, ch.x, ch.y, ch.r*2.6);
+    g.addColorStop(0, 'rgba('+col+',0.5)'); g.addColorStop(1, 'rgba('+col+',0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(ch.x, ch.y, ch.r*2.6, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(6,12,13,0.92)';
+    ctx.strokeStyle = 'rgba('+col+',0.95)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(ch.x, ch.y, ch.r, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba('+col+',1)';
+    ctx.font = '600 ' + Math.round(ch.r*1.05) + 'px sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(ch.q > 0 ? '+' : '\u2212', ch.x, ch.y + 1);
+  }
+  if (!charges.length){
+    ctx.fillStyle = 'rgba(159,179,184,0.75)';
+    ctx.font = '15px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Tap anywhere to place a charge', W/2, H*0.42);
+  }
+}
+
+/* ---------- magnetic render ---------- */
+var filings = [];
+function buildFilings(){
+  filings = [];
+  var sp = 27;
+  for (var x=sp/2; x<W; x+=sp)
+    for (var y=sp/2; y<H; y+=sp)
+      filings.push({ x:x+rand(-5,5), y:y+rand(-5,5), ph:rand(0,TAU) });
+}
+function drawMagnetic(dt, t){
+  if (magLinesDirty){ buildMagLines(); syncMagParticles(); }
+  if (!filings.length || filings._w !== W || filings._h !== H){ buildFilings(); filings._w = W; filings._h = H; }
+  // iron filings
+  var i, fl, f, mag, ang, len, al;
+  ctx.lineWidth = 1.6; ctx.lineCap = 'round';
+  for (i=0;i<filings.length;i++){
+    fl = filings[i];
+    var loc = magnetLocal(fl.x, fl.y);
+    if (Math.abs(loc.x) < magnet.len/2 && Math.abs(loc.y) < magnet.wid/2) continue;
+    f = dipoleFieldAt(fl.x, fl.y, T1);
+    mag = Math.sqrt(f.x*f.x + f.y*f.y);
+    ang = Math.atan2(f.y, f.x) + Math.sin(t*1.4 + fl.ph)*0.03;
+    al = clamp(mag*260000, 0.10, 0.85);
+    len = 6 + clamp(mag*160000, 0, 7);
+    ctx.strokeStyle = 'rgba(196,220,214,' + al.toFixed(3) + ')';
+    ctx.beginPath();
+    ctx.moveTo(fl.x - Math.cos(ang)*len, fl.y - Math.sin(ang)*len);
+    ctx.lineTo(fl.x + Math.cos(ang)*len, fl.y + Math.sin(ang)*len);
+    ctx.stroke();
+  }
+  drawFlowLines(magLines, 'rgba(47,191,154,0.09)', 'rgba(140,255,220,0.5)');
+  // flow particles along the traced lines
+  syncMagParticles();
+  ctx.globalCompositeOperation = 'lighter';
+  for (i=0;i<mp.length;i++){
+    var mpP = mp[i];
+    var line = magLines[mpP.line % magLines.length];
+    if (!line || line.length < 3){ mpP.line = Math.floor(Math.random()*magLines.length); continue; }
+    if (S.playing) mpP.s += mpP.speed * dt;
+    if (mpP.s >= line.length - 1){ mpP.s = 0; mpP.line = Math.floor(Math.random()*magLines.length); continue; }
+    var idx = Math.floor(mpP.s), fr = mpP.s - idx;
+    var ax = line[idx][0], ay = line[idx][1], bx = line[Math.min(idx+1, line.length-1)][0], by = line[Math.min(idx+1, line.length-1)][1];
+    var fx = ax + (bx-ax)*fr, fy = ay + (by-ay)*fr;
+    ctx.fillStyle = 'rgba(190,255,236,0.85)';
+    ctx.beginPath(); ctx.arc(fx, fy, 1.9, 0, TAU); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  drawMagnet(t);
+  drawCompass(t);
+}
+function drawMagnet(t){
+  var hl = magnet.len/2, hw = magnet.wid/2;
+  ctx.save();
+  ctx.translate(magnet.x, magnet.y);
+  ctx.rotate(magnet.angle);
+  ctx.shadowColor = 'rgba(47,191,154,0.55)'; ctx.shadowBlur = 22;
+  ctx.fillStyle = '#2fbf9a';
+  roundRect(-0, -hw, hl, magnet.wid, 7); ctx.fill();
+  ctx.fillStyle = '#ffb454';
+  roundRect(-hl, -hw, hl, magnet.wid, 7); ctx.fill();
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = 'rgba(5,10,11,0.85)';
+  roundRect(-hl, -hw, magnet.len, magnet.wid, 7); ctx.strokeStyle = 'rgba(230,245,242,0.5)'; ctx.lineWidth = 1.2; ctx.stroke();
+  ctx.fillStyle = '#06231b';
+  ctx.font = '700 21px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText('N', hl/2, 1);
+  ctx.fillStyle = '#2b1a04';
+  ctx.fillText('S', -hl/2, 1);
+  ctx.restore();
+  // rotate handle
+  var hp = handlePos();
+  ctx.strokeStyle = 'rgba(159,179,184,0.4)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.moveTo(magnet.x, magnet.y); ctx.lineTo(hp.x, hp.y); ctx.stroke();
+  ctx.fillStyle = 'rgba(10,16,18,0.9)';
+  ctx.strokeStyle = 'rgba(47,191,154,0.8)'; ctx.lineWidth = 1.6;
+  ctx.beginPath(); ctx.arc(hp.x, hp.y, 12, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = 'rgba(47,191,154,0.9)';
+  ctx.beginPath(); ctx.arc(hp.x, hp.y, 6.5, -0.4, Math.PI*1.25); ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(hp.x + 8.5, hp.y - 3.5); ctx.lineTo(hp.x + 4.5, hp.y - 4.5); ctx.lineTo(hp.x + 5.5, hp.y + 0.5);
+  ctx.closePath(); ctx.fillStyle = 'rgba(47,191,154,0.9)'; ctx.fill();
+}
+function roundRect(x, y, w, h, r){
+  ctx.beginPath();
+  ctx.moveTo(x+r, y);
+  ctx.arcTo(x+w, y, x+w, y+h, r);
+  ctx.arcTo(x+w, y+h, x, y+h, r);
+  ctx.arcTo(x, y+h, x, y, r);
+  ctx.arcTo(x, y, x+w, y, r);
+  ctx.closePath();
+}
+function drawCompass(t){
+  if (pointer.x < -100) return;
+  var f = dipoleFieldAt(pointer.x, pointer.y, T1);
+  var ang = Math.atan2(f.y, f.x);
+  var cx = pointer.x, cy = pointer.y - 44;
+  ctx.save();
+  ctx.fillStyle = 'rgba(8,13,14,0.72)';
+  ctx.strokeStyle = 'rgba(159,179,184,0.45)'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.arc(cx, cy, 21, 0, TAU); ctx.fill(); ctx.stroke();
+  ctx.translate(cx, cy); ctx.rotate(ang);
+  ctx.fillStyle = '#2fbf9a';
+  ctx.beginPath(); ctx.moveTo(15, 0); ctx.lineTo(-3, -4.6); ctx.lineTo(-3, 4.6); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#8fa5aa';
+  ctx.beginPath(); ctx.moveTo(-15, 0); ctx.lineTo(3, -4.6); ctx.lineTo(3, 4.6); ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = 'rgba(232,241,239,0.9)';
+  ctx.font = '600 9px sans-serif'; ctx.textAlign = 'center';
+  ctx.fillText('N', cx + Math.cos(ang)*27, cy + Math.sin(ang)*27 + 3);
+}
+
+/* ---------- gravity render ---------- */
+function drawGravity(dt, t){
+  syncGravityParticles();
+  var i, p;
+  // wells
+  for (i=0;i<masses.length;i++){
+    var m = masses[i];
+    var g = ctx.createRadialGradient(m.x, m.y, 0, m.x, m.y, m.r*3.4);
+    g.addColorStop(0, 'rgba(47,191,154,0.34)');
+    g.addColorStop(0.55, 'rgba(47,191,154,0.10)');
+    g.addColorStop(1, 'rgba(47,191,154,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.r*3.4, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(47,191,154,0.16)'; ctx.lineWidth = 1;
+    var ringPulse = 1 + Math.sin(t*1.3 + m.x)*0.02;
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.r*1.9*ringPulse, 0, TAU); ctx.stroke();
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.r*2.7*ringPulse, 0, TAU); ctx.stroke();
+  }
+  // trails layer
+  if (S.trails && S.playing){
+    tctx.save();
+    tctx.globalCompositeOperation = 'destination-out';
+    tctx.fillStyle = 'rgba(0,0,0,0.022)';
+    tctx.fillRect(0,0,W,H);
+    tctx.restore();
+    for (i=0;i<orbiters.length;i++){
+      p = orbiters[i];
+      tctx.fillStyle = 'rgba(255,196,110,0.85)';
+      tctx.beginPath(); tctx.arc(p.x, p.y, 1.6, 0, TAU); tctx.fill();
+    }
+  }
+  ctx.drawImage(trailCv, 0, 0, W, H);
+  // physics
+  if (S.playing){
+    var sub = 2, sdt = dt/sub, s, j;
+    for (s=0;s<sub;s++){
+      for (i=0;i<gp.length;i++){
+        p = gp[i]; p.px = p.x; p.py = p.y;
+        stepGravityParticle(p, sdt);
+        p.life -= sdt;
+      }
+      for (j=0;j<orbiters.length;j++) stepGravityParticle(orbiters[j], sdt);
+    }
+    for (i=0;i<gp.length;i++){
+      p = gp[i];
+      var dead = p.life <= 0 || p.x > W+30 || p.y < -40 || p.y > H+40;
+      if (!dead) for (j=0;j<masses.length;j++){
+        var mm = masses[j], dx = p.x-mm.x, dy = p.y-mm.y;
+        if (dx*dx+dy*dy < mm.r*mm.r*0.55){ dead = true; break; }
+      }
+      if (dead) spawnGravityParticle(p);
+    }
+    for (i=orbiters.length-1;i>=0;i--){
+      p = orbiters[i]; p.life -= dt;
+      var gone = p.life<=0 || p.x<-60||p.x>W+60||p.y<-60||p.y>H+60;
+      if (!gone) for (j=0;j<masses.length;j++){
+        var m2 = masses[j], dx2 = p.x-m2.x, dy2 = p.y-m2.y;
+        if (dx2*dx2+dy2*dy2 < m2.r*m2.r*0.5){ gone = true; break; }
+      }
+      if (gone) orbiters.splice(i,1);
+    }
+    orbTimer -= dt;
+    if (masses.length && orbTimer <= 0){ spawnOrbiter(); orbTimer = 1.4; }
+    if (orbiters.length > 7) orbiters.length = 7;
+  }
+  // stream particles
+  ctx.globalCompositeOperation = 'lighter';
+  for (i=0;i<gp.length;i++){
+    p = gp[i];
+    ctx.strokeStyle = 'rgba(178,240,224,0.55)'; ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.moveTo(p.px, p.py); ctx.lineTo(p.x, p.y); ctx.stroke();
+    ctx.fillStyle = 'rgba(225,255,248,0.9)';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 1.6, 0, TAU); ctx.fill();
+  }
+  // orbiters
+  for (i=0;i<orbiters.length;i++){
+    p = orbiters[i];
+    ctx.fillStyle = 'rgba(255,214,150,0.95)';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 2.6, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(255,180,84,0.25)';
+    ctx.beginPath(); ctx.arc(p.x, p.y, 6.5, 0, TAU); ctx.fill();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+  // mass bodies
+  for (i=0;i<masses.length;i++){
+    var mb = masses[i];
+    var bg = ctx.createRadialGradient(mb.x-mb.r*0.3, mb.y-mb.r*0.3, 0, mb.x, mb.y, mb.r);
+    bg.addColorStop(0, '#d9fff4'); bg.addColorStop(0.45, '#2fbf9a'); bg.addColorStop(1, '#0d5c48');
+    ctx.fillStyle = bg;
+    ctx.beginPath(); ctx.arc(mb.x, mb.y, mb.r, 0, TAU); ctx.fill();
+    ctx.strokeStyle = 'rgba(190,255,240,0.6)'; ctx.lineWidth = 1.2; ctx.stroke();
+  }
+  if (sizing){
+    ctx.fillStyle = 'rgba(47,191,154,0.35)';
+    ctx.strokeStyle = 'rgba(47,191,154,0.9)'; ctx.lineWidth = 1.6;
+    ctx.beginPath(); ctx.arc(sizing.x, sizing.y, sizing.r, 0, TAU); ctx.fill(); ctx.stroke();
+  }
+  if (!masses.length){
+    ctx.fillStyle = 'rgba(159,179,184,0.75)';
+    ctx.font = '15px sans-serif'; ctx.textAlign = 'center';
+    ctx.fillText('Press and drag outward to drop a mass', W/2, H*0.42);
+  }
+}
+
+/* ---------- background ---------- */
+var dust = [];
+function buildDust(){
+  dust = [];
+  for (var i=0;i<70;i++) dust.push({ x:Math.random(), y:Math.random(), r:rand(0.5,1.5), a:rand(0.04,0.13) });
+}
+function drawBackground(t){
+  var g = ctx.createRadialGradient(W/2, H*0.42, 0, W/2, H*0.5, Math.max(W,H)*0.85);
+  g.addColorStop(0, '#081114'); g.addColorStop(0.6, '#05090b'); g.addColorStop(1, '#030506');
+  ctx.fillStyle = g;
+  ctx.fillRect(0,0,W,H);
+  ctx.fillStyle = '#cfe8e2';
+  for (var i=0;i<dust.length;i++){
+    var d = dust[i];
+    ctx.globalAlpha = d.a * (0.75 + 0.25*Math.sin(t*0.7 + i));
+    ctx.beginPath(); ctx.arc(d.x*W, d.y*H, d.r, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ---------- main loop ---------- */
+var lastNow = 0;
+function loop(now){
+  requestAnimationFrame(loop);
+  var t = now/1000;
+  var dt = Math.min((now - lastNow)/1000 || 0.016, 0.033);
+  lastNow = now;
+  dashOffset += dt * 46;
+  drawBackground(t);
+  if (S.mode === 'electric') drawElectric(dt, t);
+  else if (S.mode === 'magnetic') drawMagnetic(dt, t);
+  else drawGravity(dt, t);
+}
+
+/* ---------- init ---------- */
+function init(){
+  $('rng-particles').value = S.pcount;
+  $('out-particles').textContent = S.pcount;
+  $('rng-strength').value = S.strength;
+  $('out-strength').textContent = S.strength.toFixed(1);
+  $('pol-plus').classList.toggle('on', S.polarity > 0);
+  $('pol-minus').classList.toggle('on', S.polarity < 0);
+  $('chk-trails').textContent = S.trails ? 'Trails on' : 'Trails off';
+  $('chk-trails').classList.toggle('on', S.trails);
+  buildDust();
+  resize();
+  setMode(S.mode);
+  // starter scene: a dipole pair so the first frame is already alive
+  if (S.mode === 'electric' && !charges.length){
+    var c1 = { x:W*0.36, y:H*0.42, q:2.4, r:0 }; c1.r = chargeRadius(c1.q);
+    var c2 = { x:W*0.64, y:H*0.42, q:-2.4, r:0 }; c2.r = chargeRadius(c2.q);
+    charges.push(c1); charges.push(c2);
+    selectedCharge = c1;
+    elecLinesDirty = true;
+  }
+  if (S.mode === 'gravity' && !masses.length){
+    var r0 = 34;
+    masses.push({ x:W/2, y:H*0.42, r:r0, m:r0*r0*0.55 });
+    spawnOrbiter();
+  }
+  requestAnimationFrame(loop);
+}
+init();
+
+/* test hook: exposes the pure field math for headless verification */
+if (typeof window !== 'undefined') {
+  window.FieldLines = {
+    electricFieldAt: electricFieldAt,
+    dipoleFieldAt: dipoleFieldAt,
+    gravityAccelAt: gravityAccelAt,
+    stepGravityParticle: stepGravityParticle,
+    charges: charges, masses: masses, magnet: magnet,
+    chargeRadius: chargeRadius
+  };
+}
+})();
+</script>
+</body>
+</html>
